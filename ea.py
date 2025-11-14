@@ -13,11 +13,13 @@ class Path:
     """
     
     @staticmethod
-    def fitness_fun(solution, problem : np.ndarray) -> float:
-        '''
-        # Important Note: The lower the fitness value, the better the solution. !!!! 
-        '''
-        return sum(problem[solution[i], solution[i + 1]] for i in range(len(solution) - 1)) + problem[solution[-1], solution[0]]
+    def fitness_fun(solution: np.ndarray, problem: np.ndarray) -> float:
+        """
+        Calcola la lunghezza totale del tour.
+        Nota: fitness più basso = soluzione migliore.
+        """
+    # Shift del path per ottenere coppie consecutive (incluso ritorno all'origine)
+        return np.sum(problem[solution, np.roll(solution, -1)])
     
     @staticmethod
     def random_path(problem) -> np.ndarray:
@@ -85,31 +87,32 @@ class MutationOperator:
     
 
     @staticmethod
+    @staticmethod
     def fast_2opt(sol: Individual, problem: np.ndarray, max_attempts=15) -> Individual:
-        """
-        2-opt with incremental fitness calculation
-        No need to recalculate entire path!
-        """
-        path = sol.genotype.copy()
-        n = len(path)
-        current_fitness = sol.fitness  # Start with known fitness
+      """
+      2-opt con calcolo incrementale della fitness.
+      Evita di ricalcolare l'intero percorso.
+      """
+      path = sol.genotype.copy()
+      n = len(path)
+      current_fitness = sol.fitness
 
-        for _ in range(max_attempts):
-            i = np.random.randint(0, n - 2)
-            j = np.random.randint(i + 2, n)
+      for _ in range(max_attempts):
+        i = np.random.randint(0, n - 2)
+        j = np.random.randint(i + 2, n)
 
-            # Delta calculation (only 4 edge lookups!)
-            delta = ((problem[path[i], path[j]] + problem[path[i+1], path[(j+1)%n]])
-                     - (problem[path[i], path[i+1]] + problem[path[j], path[(j+1)%n]]))
+        # Delta fitness: solo 4 edge da controllare
+        delta = ((problem[path[i], path[j]] + problem[path[i+1], path[(j+1) % n]])
+                 - (problem[path[i], path[i+1]] + problem[path[j], path[(j+1) % n]]))
 
-            if delta < 0:  # Improvement found!
-                path[i+1:j+1] = path[i+1:j+1][::-1]
-                current_fitness += delta  # Update fitness incrementally
-                return Individual(genotype=path, fitness=Path.fitness_fun(path, problem))
+        if delta < 0:  # miglioramento trovato
+            path[i+1:j+1] = path[i+1:j+1][::-1]
+            current_fitness += delta
+            return Individual(genotype=path, fitness=current_fitness)
 
-        # No improvement
-        return Individual(genotype=path, fitness=Path.fitness_fun(path, problem))
-    
+    # Nessun miglioramento
+      return Individual(genotype=path, fitness=current_fitness)
+
     @staticmethod
     def sub_or_opt(sol: Individual, problem: np.ndarray) -> Individual:
         """
@@ -425,11 +428,20 @@ class CrossoverOperator:
 class SelectionMethod:
 
     @staticmethod
-    def roulette_wheel(population : list[Individual]) -> Individual:
-        # 
-        max_fitness = max(ind.fitness for ind in population)
-        weights = [(max_fitness - ind.fitness + 1) for ind in population]  # +1 to avoid zero
-        return random.choices(population, weights=weights, k=1)[0]
+    def roulette_wheel(population: list[Individual]) -> Individual:
+     """
+     Roulette Wheel Selection:
+     Probabilità inversamente proporzionale alla fitness (più bassa = migliore).
+     """
+    # Convert fitness in "scores" (più basso = più probabile)
+     fitness_values = np.array([ind.fitness for ind in population], dtype=float)
+    # Evita divisione per zero
+     scores = 1.0 / (fitness_values + 1e-9)
+     probabilities = scores / scores.sum()
+
+    # Scelta basata su distribuzione di probabilità
+     return np.random.choice(population, p=probabilities)
+
     
     @staticmethod
     def tournament_selection(population : list[Individual], tournament_size=3) -> Individual:
